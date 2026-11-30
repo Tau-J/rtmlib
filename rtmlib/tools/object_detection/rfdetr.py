@@ -51,7 +51,8 @@ class RFDETR(BaseTool):
                  backend: str = 'onnxruntime',
                  device: str = 'cpu',
                  *,
-                 mode: str = None):
+                 mode: str = None,
+                 return_scores: bool = False):
         super().__init__(onnx_model,
                          model_input_size,
                          mean=mean,
@@ -83,6 +84,11 @@ class RFDETR(BaseTool):
         self.det_mode = det_mode if det_mode is not None else 'human'
         self.score_thr = score_thr
         self.num_select = num_select
+        # `return_scores` is keyword-only and defaults to False, so the
+        # return signature of existing call sites (including every
+        # high-level solution) is unchanged. When True, the per-box
+        # detection scores are appended as the last returned element.
+        self.return_scores = return_scores
 
     def __call__(self, image: np.ndarray):
         image, target_sizes = self.preprocess(image)
@@ -129,10 +135,13 @@ class RFDETR(BaseTool):
             ori_shape (np.ndarray): Original image shape as (H, W).
 
         Returns:
-            tuple:
-            - final_boxes (np.ndarray): Final bounding boxes.
-            - final_cls_inds (np.ndarray): Final class IDs.
-            - NOT returned: final_scores (np.ndarray): Final scores.
+            np.ndarray | tuple:
+            - final_boxes (np.ndarray): Final bounding boxes, shape (N, 4).
+            - final_cls_inds (np.ndarray): Final class IDs, shape (N,).
+              Only returned if ``det_mode == 'multiclass'``.
+            - final_scores (np.ndarray): Final detection scores, shape
+              (N,), aligned with ``final_boxes``. Only returned if
+              ``return_scores=True``, always as the last element.
         """
         boxes, logits = outputs
 
@@ -206,8 +215,12 @@ class RFDETR(BaseTool):
             final_cls_inds = np.array([], dtype=np.int64)
 
         if self.det_mode == 'multiclass':
+            if self.return_scores:
+                return final_boxes, final_cls_inds, final_scores
             return final_boxes, final_cls_inds
         elif self.det_mode == 'human':
+            if self.return_scores:
+                return final_boxes, final_scores
             return final_boxes
         else:
             raise NotImplementedError(
