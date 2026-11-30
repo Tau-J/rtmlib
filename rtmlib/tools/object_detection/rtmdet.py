@@ -21,7 +21,8 @@ class RTMDet(BaseTool):
                  *,
                  mode: str = None,
                  nms_thr: float = 0.45,
-                 score_thr: float = 0.3):
+                 score_thr: float = 0.3,
+                 return_scores: bool = False):
         super().__init__(onnx_model,
                          model_input_size,
                          mean=mean,
@@ -51,6 +52,11 @@ class RTMDet(BaseTool):
         self.det_mode = det_mode if det_mode is not None else 'human'
         self.nms_thr = nms_thr
         self.score_thr = score_thr
+        # `return_scores` is keyword-only and defaults to False, so the
+        # return signature of existing call sites (including every
+        # high-level solution) is unchanged. When True, the per-box
+        # detection scores are appended as the last returned element.
+        self.return_scores = return_scores
 
     def __call__(self, image: np.ndarray):
         image, ratio = self.preprocess(image)
@@ -116,6 +122,10 @@ class RTMDet(BaseTool):
             - If ``det_mode == 'human'``: final_boxes (np.ndarray).
             - If ``det_mode == 'multiclass'``: a tuple of
               (final_boxes, final_cls_inds).
+            - If ``return_scores=True``, final_scores (np.ndarray, shape
+              (N,), aligned with final_boxes) is appended as the last
+              element: (final_boxes, final_scores) or
+              (final_boxes, final_cls_inds, final_scores).
         """
         if self.det_mode not in ('human', 'multiclass'):
             raise NotImplementedError(
@@ -169,9 +179,12 @@ class RTMDet(BaseTool):
                 final_boxes, final_scores, final_cls_inds = (
                     dets[:, :4], dets[:, 4], dets[:, 5].astype(int))
                 if self.det_mode == 'human':
-                    final_boxes = final_boxes[final_cls_inds == 0]
+                    is_human = final_cls_inds == 0
+                    final_boxes = final_boxes[is_human]
+                    final_scores = final_scores[is_human]
             else:
                 final_boxes = np.empty((0, 4))
+                final_scores = np.empty((0, ))
                 final_cls_inds = np.empty((0, ), dtype=int)
 
         elif outputs.shape[-1] == 5:
@@ -191,6 +204,7 @@ class RTMDet(BaseTool):
             final_boxes = final_boxes / ratio
             isscore = final_scores > self.score_thr
             final_boxes = final_boxes[isscore]
+            final_scores = final_scores[isscore]
             final_cls_inds = np.zeros((final_boxes.shape[0], ), dtype=int)
 
         else:
@@ -199,5 +213,9 @@ class RTMDet(BaseTool):
                 'dimension must be 4 (no baked-in NMS) or 5 (baked-in NMS).')
 
         if self.det_mode == 'multiclass':
+            if self.return_scores:
+                return final_boxes, final_cls_inds, final_scores
             return final_boxes, final_cls_inds
+        if self.return_scores:
+            return final_boxes, final_scores
         return final_boxes

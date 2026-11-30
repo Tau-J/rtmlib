@@ -35,7 +35,8 @@ class YOLOX(BaseTool):
                  backend: str = 'onnxruntime',
                  device: str = 'cpu',
                  *,
-                 mode: str = None):
+                 mode: str = None,
+                 return_scores: bool = False):
         super().__init__(onnx_model,
                          model_input_size,
                          backend=backend,
@@ -63,6 +64,11 @@ class YOLOX(BaseTool):
         self.det_mode = det_mode if det_mode is not None else 'human'
         self.nms_thr = nms_thr
         self.score_thr = score_thr
+        # `return_scores` is keyword-only and defaults to False, so the
+        # return signature of existing call sites (including every
+        # high-level solution) is unchanged. When True, the per-box
+        # detection scores are appended as the last returned element.
+        self.return_scores = return_scores
 
     def __call__(self, image: np.ndarray):
         image, ratio = self.preprocess(image)
@@ -118,10 +124,14 @@ class YOLOX(BaseTool):
             ratio (float): Ratio of preprocessing.
 
         Returns:
-            tuple:
-            - final_boxes (np.ndarray): Final bounding boxes.
-            - final_cls_inds (np.ndarray): Final class IDs.
-            - NOT returned: final_scores (np.ndarray): Final scores.
+            np.ndarray | tuple:
+            - final_boxes (np.ndarray): Final bounding boxes, shape (N, 4),
+              xyxy in original-image pixels.
+            - final_cls_inds (np.ndarray): Final class IDs, shape (N,).
+              Only returned if ``det_mode == 'multiclass'``.
+            - final_scores (np.ndarray): Final detection scores, shape
+              (N,), aligned with ``final_boxes``. Only returned if
+              ``return_scores=True``, always as the last element.
         """
 
         if outputs.shape[-1] == 4 or outputs.shape[-1] > 5:
@@ -164,9 +174,11 @@ class YOLOX(BaseTool):
                 # `multiclass_nms` already filters by `self.score_thr`, so
                 # no extra score filtering is needed here.
                 final_boxes = dets[:, :4]
+                final_scores = dets[:, 4]
                 final_cls_inds = dets[:, 5].astype(int)
             else:
                 final_boxes, final_cls_inds = np.array([]), np.array([])
+                final_scores = np.array([])
 
         elif outputs.shape[-1] == 5:
             # onnx contains nms module
@@ -177,10 +189,15 @@ class YOLOX(BaseTool):
             isscore = final_scores > 0.3
             isbbox = [i for i in isscore]
             final_boxes = final_boxes[isbbox]
+            final_scores = final_scores[isbbox]
 
         if self.det_mode == 'multiclass':
+            if self.return_scores:
+                return final_boxes, final_cls_inds, final_scores
             return final_boxes, final_cls_inds
         elif self.det_mode == 'human':
+            if self.return_scores:
+                return final_boxes, final_scores
             return final_boxes
         else:
             raise NotImplementedError(
