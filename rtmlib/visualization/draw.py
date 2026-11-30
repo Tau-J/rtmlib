@@ -51,7 +51,19 @@ def draw_skeleton(img,
         else:
             raise NotImplementedError
 
-    skeleton_dict = eval(f'{skeleton}')
+    SKELETON_REGISTRY = {
+        'animal17': animal17,
+        'openpose18': openpose18,
+        'openpose134': openpose134,
+        'halpe26': halpe26,
+        'coco17': coco17,
+        'coco133': coco133,
+        'hand21': hand21,
+        'coco25': coco25,
+    }
+    skeleton_dict = SKELETON_REGISTRY.get(skeleton)
+    if skeleton_dict is None:
+        raise NotImplementedError(f"Unsupported skeleton: {skeleton}")
     keypoint_info = skeleton_dict['keypoint_info']
     skeleton_info = skeleton_dict['skeleton_info']
 
