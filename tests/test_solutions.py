@@ -11,10 +11,11 @@ have caught every regression covered in this review:
 """
 import warnings
 
+import numpy as np
 import pytest
 
 from rtmlib import (Animal, Body, BodyWithFeet, Custom, Hand, PoseTracker,
-                    Wholebody, Wholebody3d)
+                    Wholebody, Wholebody3d, draw_skeleton)
 
 TWO_STAGE_SOLUTIONS = [Body, Wholebody, BodyWithFeet, Hand, Animal,
                        Wholebody3d]
@@ -91,3 +92,27 @@ def test_custom_rejects_detector_without_det_mode_support():
             Custom(det_class='_NoDetModeDetector', det='fake.onnx', pose_class='RTMPose', pose='fake.onnx')
     finally:
         del rtmlib._NoDetModeDetector
+
+
+def test_hand_to_openpose_keeps_21_keypoints_and_draws_skeleton(monkeypatch):
+    hand = Hand(to_openpose=True)
+    img = np.zeros((128, 128, 3), dtype=np.uint8)
+
+    monkeypatch.setattr(hand, 'det_model',
+                        lambda image: np.array([[10.0, 10.0, 100.0, 100.0]]))
+    monkeypatch.setattr(
+        hand.pose_model, 'inference', lambda image: [
+            np.ones((1, 21, 512), dtype=np.float32),
+            np.ones((1, 21, 512), dtype=np.float32),
+        ])
+
+    keypoints, scores = hand(img)
+    assert keypoints.shape == (1, 21, 2)
+    assert scores.shape == (1, 21)
+
+    drawn = draw_skeleton(img.copy(),
+                          keypoints,
+                          scores,
+                          openpose_skeleton=True,
+                          kpt_thr=0.5)
+    assert drawn.shape == img.shape

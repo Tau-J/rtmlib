@@ -84,7 +84,7 @@ class Hand:
                                 device=device)
         self.pose_model = RTMPose(pose,
                                   model_input_size=pose_input_size,
-                                  to_openpose=to_openpose,
+                                  to_openpose=False,
                                   backend=backend,
                                   device=device)
 

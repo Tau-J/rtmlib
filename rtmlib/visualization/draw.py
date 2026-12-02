@@ -31,6 +31,8 @@ def draw_skeleton(img,
             skeleton = 'animal17'
         elif num_keypoints == 18:
             skeleton = 'openpose18'
+        elif num_keypoints == 21:
+            skeleton = 'hand21'
         elif num_keypoints == 134:
             skeleton = 'openpose134'
         elif num_keypoints == 26:

@@ -207,6 +207,11 @@ def get_simcc_maximum3d(simcc_x: np.ndarray, simcc_y: np.ndarray,
 
 
 def convert_coco_to_openpose(keypoints, scores):
+    # Only COCO body (17) and COCO-WholeBody (133) share the COCO-17 body
+    # prefix where a synthetic neck is inserted at index 17.
+    if keypoints.ndim < 2 or keypoints.shape[1] not in (17, 133):
+        return keypoints, scores
+
     keypoints_info = np.concatenate((keypoints, scores[..., None]), axis=-1)
 
     # compute neck joint
