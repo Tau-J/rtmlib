@@ -15,7 +15,8 @@ import numpy as np
 import pytest
 
 from rtmlib.tools.pose_estimation.post_processings import (
-    _combine_axis_scores, get_simcc_maximum, get_simcc_maximum3d)
+    _combine_axis_scores, convert_coco_to_openpose, get_simcc_maximum,
+    get_simcc_maximum3d)
 
 
 def test_combine_axis_scores_mean():
@@ -82,3 +83,27 @@ def test_get_simcc_maximum_and_3d_disagree_by_design():
     assert not np.isclose(
         _combine_axis_scores(x, y, method='mean'),
         _combine_axis_scores(x, y, method='min'))
+
+
+@pytest.mark.parametrize('num_kpts', [21, 26])
+def test_convert_coco_to_openpose_preserves_non_coco_keypoint_counts(num_kpts):
+    kpts = np.arange(num_kpts * 2, dtype=np.float32).reshape(1, num_kpts, 2)
+    scores = np.linspace(0.1, 0.9, num_kpts, dtype=np.float32).reshape(1, num_kpts)
+
+    out_kpts, out_scores = convert_coco_to_openpose(kpts.copy(), scores.copy())
+
+    assert out_kpts.shape == (1, num_kpts, 2)
+    assert out_scores.shape == (1, num_kpts)
+    assert np.allclose(out_kpts, kpts)
+    assert np.allclose(out_scores, scores)
+
+
+@pytest.mark.parametrize('in_kpts,expected_kpts', [(17, 18), (133, 134)])
+def test_convert_coco_to_openpose_converts_coco_formats(in_kpts, expected_kpts):
+    kpts = np.ones((1, in_kpts, 2), dtype=np.float32)
+    scores = np.ones((1, in_kpts), dtype=np.float32)
+
+    out_kpts, out_scores = convert_coco_to_openpose(kpts, scores)
+
+    assert out_kpts.shape == (1, expected_kpts, 2)
+    assert out_scores.shape == (1, expected_kpts)
