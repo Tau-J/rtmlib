@@ -31,6 +31,8 @@ RTMLIB_SETTINGS = {
         'CUDAExecutionProvider',
         'rocm':
         'ROCMExecutionProvider',
+        'dml':
+        'DmlExecutionProvider',
         'mps':
         'CoreMLExecutionProvider'
         if check_mps_support() else 'CPUExecutionProvider'
@@ -41,6 +43,25 @@ RTMLIB_SETTINGS = {
         'npu': 'NPU',
     },
 }
+
+
+def _directml_session(ort, model, provider):
+    if provider not in ort.get_available_providers():
+        raise RuntimeError(
+            'DirectML requires an ONNX Runtime build with '
+            'DmlExecutionProvider, such as onnxruntime-directml on Windows.')
+
+    options = ort.SessionOptions()
+    options.enable_mem_pattern = False
+    options.execution_mode = ort.ExecutionMode.ORT_SEQUENTIAL
+    session = ort.InferenceSession(path_or_bytes=model,
+                                   sess_options=options,
+                                   providers=[provider])
+    if provider not in session.get_providers():
+        raise RuntimeError('ONNX Runtime failed to initialize DirectML.')
+    # Do not retry the entire model on CPU after a provider failure.
+    session.disable_fallback()
+    return session
 
 
 class BaseTool(metaclass=ABCMeta):
@@ -82,8 +103,11 @@ class BaseTool(metaclass=ABCMeta):
             else:
                 providers = RTMLIB_SETTINGS[backend][device]
 
-            self.session = ort.InferenceSession(path_or_bytes=onnx_model,
-                                                providers=[providers])
+            if device == 'dml':
+                self.session = _directml_session(ort, onnx_model, providers)
+            else:
+                self.session = ort.InferenceSession(path_or_bytes=onnx_model,
+                                                    providers=[providers])
 
         elif backend == 'openvino':
             from openvino import Core
