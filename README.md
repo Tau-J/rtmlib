@@ -64,7 +64,7 @@ from rtmlib import Wholebody, draw_skeleton
 
 img = cv2.imread('./demo.jpg')
 
-device = 'cpu'  # cpu, cuda, mps
+device = 'cpu'  # cpu, cuda, mps, dml
 backend = 'onnxruntime'  # opencv, onnxruntime, openvino
 openpose_skeleton = False  # True for openpose-style (required for animals), False for mmpose-style
 
