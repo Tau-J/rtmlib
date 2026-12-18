@@ -54,28 +54,6 @@ pip install -e .
 
 ```
 
-### DirectML on Windows
-
-Use `backend='onnxruntime', device='dml'` with a DirectML build of ONNX
-Runtime. For a fresh virtual environment, install the dependencies explicitly
-so the default CPU wheel does not overwrite the DirectML package.
-
-```shell
-python -m pip install numpy opencv-python opencv-contrib-python tqdm onnxruntime-directml
-python -m pip install --no-deps -e .
-```
-
-Run these commands from the source directory. Use only one ONNX Runtime
-package per environment. The DirectML wheel supplies the same Python module
-under a different package name, so `pip check` may report the default
-`onnxruntime` requirement as missing. If DirectML cannot start, initialization fails.
-Choose `device='cpu'` to use the CPU explicitly. DirectML may still place
-individual operations on the CPU. Run one inference at a time per
-[DirectML session](https://onnxruntime.ai/docs/execution-providers/DirectML-ExecutionProvider.html).
-For a top-down pipeline, you can keep the detector on CPU and use DirectML
-for the pose model. Small differences in detector coordinates can affect
-the crop and change predictions for ambiguous keypoints.
-
 ## Quick Start
 
 Here is a simple demo to show how to use rtmlib to conduct pose estimation on a single image.
@@ -86,7 +64,7 @@ from rtmlib import Wholebody, draw_skeleton
 
 img = cv2.imread('./demo.jpg')
 
-device = 'cpu'  # cpu, cuda, mps
+device = 'cpu'  # cpu, cuda, mps, dml
 backend = 'onnxruntime'  # opencv, onnxruntime, openvino
 openpose_skeleton = False  # True for openpose-style (required for animals), False for mmpose-style
 

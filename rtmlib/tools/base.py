@@ -45,25 +45,6 @@ RTMLIB_SETTINGS = {
 }
 
 
-def _directml_session(ort, model, provider):
-    if provider not in ort.get_available_providers():
-        raise RuntimeError(
-            'DirectML requires an ONNX Runtime build with '
-            'DmlExecutionProvider, such as onnxruntime-directml on Windows.')
-
-    options = ort.SessionOptions()
-    options.enable_mem_pattern = False
-    options.execution_mode = ort.ExecutionMode.ORT_SEQUENTIAL
-    session = ort.InferenceSession(path_or_bytes=model,
-                                   sess_options=options,
-                                   providers=[provider])
-    if provider not in session.get_providers():
-        raise RuntimeError('ONNX Runtime failed to initialize DirectML.')
-    # Do not retry the entire model on CPU after a provider failure.
-    session.disable_fallback()
-    return session
-
-
 class BaseTool(metaclass=ABCMeta):
 
     def __init__(self,
@@ -103,11 +84,22 @@ class BaseTool(metaclass=ABCMeta):
             else:
                 providers = RTMLIB_SETTINGS[backend][device]
 
+            session_args = dict(path_or_bytes=onnx_model,
+                                providers=[providers])
             if device == 'dml':
-                self.session = _directml_session(ort, onnx_model, providers)
-            else:
-                self.session = ort.InferenceSession(path_or_bytes=onnx_model,
-                                                    providers=[providers])
+                if providers not in ort.get_available_providers():
+                    raise RuntimeError(
+                        'Install onnxruntime-directml to use DirectML.')
+                options = ort.SessionOptions()
+                options.enable_mem_pattern = False
+                options.execution_mode = ort.ExecutionMode.ORT_SEQUENTIAL
+                session_args['sess_options'] = options
+
+            self.session = ort.InferenceSession(**session_args)
+            if device == 'dml':
+                if providers not in self.session.get_providers():
+                    raise RuntimeError('Failed to initialize DirectML.')
+                self.session.disable_fallback()
 
         elif backend == 'openvino':
             from openvino import Core
